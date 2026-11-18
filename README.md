@@ -58,6 +58,7 @@ python3 -m venv .venv
 .venv/bin/python -m src.extract_gillan   # OSF CSVs  -> named CSVs
 .venv/bin/python -m src.extract_gilger   # study-030 logfiles -> named CSVs
 .venv/bin/python -m src.fit_gilger       # MF/MB effects + 7-parameter hybrid fits (~9 min)
+.venv/bin/python -m src.fit_gilger_lab   # the lab's own pipeline -> Participant characteristics.sav (~1 min)
 .venv/bin/python -m src.harmonize        # -> one cross-dataset table
 .venv/bin/python -m src.validate         # check it against the authors' own output
 ```

@@ -239,3 +239,34 @@ What the comparison settles and what it does not:
 
 Fitting all 294 sessions takes about 9 minutes on 8 cores (pure-Python likelihood,
 10 starts per session), so it is a separate step and not part of `validate.py`.
+
+### The lab's own pipeline (`src/fit_gilger_lab.py`)
+
+Later, the lab's model code (`P:\030\Analysis\2-step gender\2-step gender HM\Two_step_model_code\llm2b2alr*.m`,
+D. J. Schad after Q. Huys) and intermediate files turned up. They settle the
+estimator. `src/fit_gilger_lab.py` follows them from the trial table to the `.sav`:
+
+* **Likelihood**: `llm2b2alr3.m`, ported with its analytic gradient (checked against
+  finite differences). MB values use a soft maximum over Q2 (softmax, β = 20); which
+  transition is common is inferred from the counts so far; π sits inside the β1
+  bracket. Trials with any missing response are dropped.
+* **Estimator**: per-session MAP under a fixed prior **N(0, 100·I)**, emfit's starting
+  prior. It is recovered from the lab's per-session values
+  (`Level_3a…/final_sample/Daw_7param/2Step_Daw7params_final.sav`): at those values
+  the likelihood gradient equals 0.01·x for α1, α2, λ and ω. One start from x = 0
+  reproduces 259 of 294 sessions within 0.05 (unbounded scale). Most of the rest are
+  local optima. A converged emfit shrinks the values far more than the lab's do.
+* **Transform and average**: per session β = exp(x), α/λ/ω = logistic(x), π = x, then
+  the mean over the three sessions. Applied to the lab's own per-session values
+  (`--lab-unbounded`), this reproduces all seven `.sav` parameters to ~1e-9, with one
+  quirk: **the `.sav` Omega is the mean of 1/(1+exp(−6x))**, not of 1/(1+exp(−x))
+  (`Statistical analysis/omega/Daw7params_final_ANOVA_OMEGAS.sav`). The output
+  keeps both, as `Omega` and `Omega_logistic`.
+* **Stay probabilities**: drop stage-1 timeouts, pair consecutive remaining trials,
+  and count a pair when the earlier trial was answered at both stages. Then average
+  the sessions. This matches 278 of 294 lab sessions exactly and 87 of 98 subjects
+  exactly (96 within 0.01). The two worst subjects are 4863 and 14437.
+
+Against the `.sav`, refitted from trials (default settings): 74 of 98 subjects
+within 0.01 on all seven parameters. Median absolute differences are 0.004 for β1
+and below 0.001 for the other six.
