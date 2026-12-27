@@ -256,6 +256,29 @@ estimator. `src/fit_gilger_lab.py` follows them from the trial table to the `.sa
   the likelihood gradient equals 0.01·x for α1, α2, λ and ω. One start from x = 0
   reproduces 259 of 294 sessions within 0.05 (unbounded scale). Most of the rest are
   local optima. A converged emfit shrinks the values far more than the lab's do.
+
+  The lab's driver confirms this. It is on the sister study's share,
+  `P:\029\Ancillary_data\Level_2_converted_data\2Step_fMRI\Computational\fitMAP_2step\`
+  (same lab, same output names as 030's `FittingResults\Max*\fitMAP_030_7Daw.mat`).
+  `fitMAP.m` calls `emfit(llfunc, DD, Np, [], [], [], noGrad, 2)`, Huys' `emfit.m`
+  version 1.150804. With `maxit = 2` emfit runs an ML pass (`stats.EML`), then one MAP
+  pass under its starting prior (mu = 0, nui = 0.01·I), stored as `stats.EMAP0` and
+  returned as `E`. The Daw model there (`Models\ll2b2alwr.m`) is `llm2b2alr3.m`. Each
+  session starts from `0.1·randn(7,1)`, is optimised by fminunc's trust-region
+  algorithm with the analytic gradient, and is restarted from a new random point until
+  fminunc reports convergence. The draws are not seeded.
+
+  `--estimator emfit` copies that procedure. It does **not** match better: over three
+  seeds it agrees in 251–253 sessions (against 259 for the x = 0 start), and 56 of 98
+  subjects are within 0.01 on all seven parameters (61 for x = 0). Where it disagrees,
+  the lab's value is the *worse* optimum of the same objective in 37–38 sessions and
+  the better one in 4–5. So the remaining gap is the lab's unseeded starts landing in
+  local optima; it cannot be closed by copying their settings. `map0` stays the
+  default.
+
+  The 029 scripts convert the parameters the same way (β = exp(x), α/λ/ω = logistic(x),
+  π = x; `Analyses\YingLee\…\transform_TSparams.m`). Nothing in 029 uses the
+  1/(1+exp(−6x)) form for ω, so that step is specific to 030's SPSS files.
 * **Transform and average**: per session β = exp(x), α/λ/ω = logistic(x), π = x, then
   the mean over the three sessions. Applied to the lab's own per-session values
   (`--lab-unbounded`), this reproduces all seven `.sav` parameters to ~1e-9, with one

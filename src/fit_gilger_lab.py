@@ -22,21 +22,29 @@ The steps follow the lab's own material on the share (P:\\030):
    and rewards directly, so trials with any missing response must have been removed
    before fitting. Here they are dropped.
 
-3. **Estimator.** The likelihood's `(x, D, mu, nui, doprior)` signature is the one
-   Huys' `emfit.m` calls. The lab's own per-session unbounded values
-   (`Daw_7param/2Step_Daw7params_final.sav`) are MAP estimates under a fixed prior
-   **N(0, 100 I)**: mu = 0, nui = 0.01 I, emfit's starting prior. That is,
-   emfit's first E-step, with no group update after it. The prior is recovered from
-   the lab's values themselves: at their estimates the likelihood gradient equals
-   0.01 x for alpha1, alpha2, lambda and omega. Re-fitting under this prior from
-   one start at x = 0 (the default, `--estimator map0 --starts 1`) lands within 0.05
-   (unbounded scale) of the lab's value in 259 of 294 sessions. Most of the rest are
-   local optima: with more starts (`--starts 3`) this script finds a better
-   posterior than the lab's in 29 sessions and a worse one in 4. The lab's single
-   fminunc start cannot be reproduced exactly.
-   `--estimator em` runs emfit to convergence, which shrinks the values far more than
-   the lab's. `--estimator ml` has no prior at all, and beta / lambda then run off on
-   flat sessions.
+3. **Estimator.** The lab's driver and fitter are on P:\\029 (study 029, same lab,
+   same output names `fitMAP_0xx_7Daw.mat`):
+   `Ancillary_data/Level_2_converted_data/2Step_fMRI/Computational/fitMAP_2step/`
+   `fitMAP.m` calls `emfit(llfunc, DD, Np, [], [], [], noGrad, 2)`, Huys' `emfit.m`
+   (version 1.150804) with maxit = 2: an ML pass (`stats.EML`), then one MAP pass
+   under the starting prior **N(0, 100 I)** (mu = 0, nui = 0.01 I), stored as
+   `stats.EMAP0` and returned as `E`; the group update after it is not used. The
+   lab's per-session unbounded values (`Daw_7param/2Step_Daw7params_final.sav`)
+   fit this: at their estimates the likelihood gradient equals 0.01 x.
+   Each session's MAP fit starts from `init = 0.1 * randn(Np, 1)`, uses fminunc's
+   trust-region algorithm with the analytic gradient and default tolerances, and is
+   restarted from a fresh random point until fminunc reports convergence.
+   `--estimator emfit` does the same (trust-exact on a finite-difference Hessian),
+   seeded so it is repeatable. The lab's draws were not seeded, so sessions with
+   several optima can land on a different one. Over seeds 1, 2 and the default it
+   agrees with the lab within 0.05 in 251-253 of 294 sessions; where it does not,
+   the lab's value is the worse optimum in 37-38 and the better one in 4-5.
+   The default, `--estimator map0` (BFGS from x = 0, plus `--starts - 1` random
+   starts), agrees in 259 (29 better, 6 worse), so it stays the default: copying
+   emfit's procedure cannot recover the lab's unseeded local optima.
+   `--estimator em` runs emfit to convergence, which shrinks the values far more
+   than the lab's. `--estimator ml` has no prior at all, and beta / lambda then run
+   off on flat sessions.
 
 4. **Transform and average.** Per session, as in "Transformation model
    parameters.txt": beta = exp(x), alpha / lambda / omega = logistic(x), pi = x.
@@ -84,6 +92,7 @@ OUT_PARAMS = ["Beta1", "Beta2", "Alpha1", "Alpha2", "Lambda", "Pi", "Omega"]  # 
 BETA_MAX = 20.0   # betaMax in llm2b2alr3.m
 OMEGA_SAV_SCALE = 6.0
 NP = 7
+MAP0_MU, MAP0_NUI = np.zeros(NP), 0.01 * np.eye(NP)   # emfit's starting prior, N(0, 100 I)
 
 
 # ---------------------------------------------------------------------------
@@ -277,6 +286,63 @@ def fit_fixed(data: list, pool, starts: int, seed: int, mu=None, nui=None) -> li
     return [x for x, _, _ in pool.map(_fit_one, jobs, chunksize=4)]
 
 
+EMFIT_MAX_TRIES = 50     # emfit retries without limit; this caps a pathological session
+
+
+def _fit_emfit_one(job):
+    """One session as emfit's E-step fits it (emfit.m, version 1.150804): fminunc
+    from init = 0.1 * randn, trust-region with the analytic gradient, defaults
+    TolFun = TolX = 1e-6 and MaxIter = 400, and a fresh random start until the
+    exit flag is >= 1 (`while ex < doprior`). fminunc's trust-region builds the
+    Hessian by finite differences of the gradient; trust-exact is given the same."""
+    D, seed, mu, nui = job
+    rng = np.random.default_rng(seed)
+    hess = lambda x, *a: hessian(x, D, mu, nui)  # noqa: E731
+    res = None
+    for tries in range(1, EMFIT_MAX_TRIES + 1):
+        x0 = 0.1 * rng.standard_normal(NP)
+        res = minimize(nll_grad, x0, args=(D, mu, nui), jac=True, hess=hess,
+                       method="trust-exact", options={"gtol": 1e-6, "maxiter": 400})
+        if res.success:
+            break
+    return res.x, res.fun, tries
+
+
+def fit_emfit(data: list, pool, seed: int, mu, nui) -> tuple[list[np.ndarray], list[int]]:
+    """Each session alone under the fixed prior N(mu, inv(nui)), started as emfit does.
+    Returns the estimates and the number of starts each session needed."""
+    seeds = np.random.SeedSequence(seed).spawn(len(data))
+    out = list(pool.map(_fit_emfit_one, [(D, s, mu, nui) for D, s in zip(data, seeds)],
+                        chunksize=4))
+    return [x for x, _, _ in out], [t for _, _, t in out]
+
+
+def compare_sessions(xs: dict, data: dict, mu, nui, path: Path = LAB_UNBOUNDED,
+                     tol: float = 0.05) -> None:
+    """Per-session agreement with the lab's unbounded values, when the share is mounted.
+    Where they differ, the -log posterior says whether ours or the lab's is the
+    better optimum of the same objective."""
+    if not path.exists():
+        print(f"\n(per-session check skipped: {path} not found)")
+        return
+    lab = load_lab_unbounded(path)
+    common = [k for k in xs if k in lab]
+    d = np.array([np.abs(xs[k] - lab[k]) for k in common])
+    ok = (d < tol).all(1)
+    print(f"\nAgainst the lab's per-session unbounded values ({len(common)} sessions):")
+    print(f"  all seven within {tol}: {ok.sum()} / {len(common)}")
+    print("  median |diff|: " + "  ".join(f"{n} {m:.2g}" for n, m in zip(X_NAMES, np.median(d, 0))))
+    better = worse = 0
+    for k, same in zip(common, ok):
+        if same:
+            continue
+        ours = nll_grad(xs[k], data[k], mu, nui)[0]
+        theirs = nll_grad(lab[k], data[k], mu, nui)[0]
+        better += ours < theirs - 1e-6
+        worse += ours > theirs + 1e-6
+    print(f"  of the rest, ours has the lower -log posterior in {better}, the lab's in {worse}")
+
+
 def fit_em(data: list, pool, max_iter: int, tol: float, full_cov: bool,
            seed: int) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
     """Huys-style emfit: E-step = MAP fit per session under N(mu, nu), Laplace
@@ -346,8 +412,10 @@ def compare(final: dict) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--estimator", choices=["map0", "em", "ml"], default="map0",
-                    help="map0: MAP under the fixed prior N(0, 100 I), as the lab; "
+    ap.add_argument("--estimator", choices=["map0", "emfit", "em", "ml"], default="map0",
+                    help="map0: MAP under the fixed prior N(0, 100 I), as the lab, "
+                         "BFGS from x = 0 (+ random starts); emfit: same prior, started "
+                         "and optimised as emfit(..., maxit=2) does; "
                          "em: emfit to convergence; ml: no prior")
     ap.add_argument("--full-cov", action="store_true",
                     help="EM with a full prior covariance (default: diagonal)")
@@ -355,7 +423,8 @@ def main(argv=None) -> int:
     ap.add_argument("--tol", type=float, default=1e-3,
                     help="EM stops when the summed -log posterior changes less")
     ap.add_argument("--starts", type=int, default=1,
-                    help="starting points per session for map0 / ml (the first is x = 0)")
+                    help="starting points per session for map0 / ml (the first is x = 0); "
+                         "emfit always uses one successful start, as the lab")
     ap.add_argument("--seed", type=int, default=20240101)
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--lab-unbounded", nargs="?", const=LAB_UNBOUNDED, type=Path,
@@ -390,9 +459,12 @@ def main(argv=None) -> int:
         tag = args.estimator
         data = [model_data(trials[k]) for k in keys]
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
-            if args.estimator == "map0":
-                est = fit_fixed(data, pool, args.starts, args.seed,
-                                mu=np.zeros(NP), nui=0.01 * np.eye(NP))
+            if args.estimator == "emfit":
+                est, tries = fit_emfit(data, pool, args.seed, MAP0_MU, MAP0_NUI)
+                extra = sum(t > 1 for t in tries)
+                print(f"  emfit starts: {extra} sessions needed a restart (max {max(tries)})")
+            elif args.estimator == "map0":
+                est = fit_fixed(data, pool, args.starts, args.seed, mu=MAP0_MU, nui=MAP0_NUI)
             elif args.estimator == "ml":
                 est = fit_fixed(data, pool, args.starts, args.seed)
             else:
@@ -400,6 +472,8 @@ def main(argv=None) -> int:
         xs = dict(zip(keys, est))
         nll = {k: nll_grad(xs[k], D)[0] for k, D in zip(keys, data)}
         keys_fit = keys
+        if args.estimator in ("emfit", "map0"):
+            compare_sessions(xs, dict(zip(keys, data)), MAP0_MU, MAP0_NUI)
 
     path = PROCESSED / f"gilger_lab_fits_{tag}.csv"
     with path.open("w", newline="") as fh:
