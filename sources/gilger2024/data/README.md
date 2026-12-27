@@ -74,7 +74,8 @@ behavioural analysis, so the exclusions still have to be applied.
   unblinding key has to come from the lab.
 * `00009999_1` is a 12-trial test run that sits in `Files_with_Timestamp/`; drop it.
 * `00004863` has two session-1 files, 3 Jul 2014 and 18 Sep 2014 (after its session
-  3), and no lab note explaining it.
+  3), and no lab note explaining it. The lab's final fit uses the September file, so
+  `extract_gilger.py` does too.
 * `00010062_2__150627_1405.mat` still records `session = '1'` internally; the
   filename (session 2) is the corrected value, per `Files_with_wrong_SubjID/README.txt`.
 * `00007483_3` has `randCWS = "2_2_5ccccc"` (stray keypresses); read it as `2_2_5`.

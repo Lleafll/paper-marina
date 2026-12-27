@@ -82,6 +82,12 @@ FILE_NAME = re.compile(r"TS_030_(\d{8})_([1-3])__(\d{6})_(\d{4})\.mat$")
 # session files.
 TEST_SUBJECTS = {"00009999", "00008888", "00000000"}
 
+# Sessions with two logfiles: the start time (yymmdd_hhmm) of the one to use.
+# 00004863 session 1 was recorded on 3 Jul 2014 and again on 18 Sep 2014, after its
+# session 3. The lab's final fit (FittingResults/Max090916/fitMAP_030_7Daw.mat on the
+# share) holds the September trials, so the published values rest on that file.
+PREFERRED_FILE = {("00004863", 1): "140918_1244"}
+
 # Methods / Supplement: "five participants due to task unresponsiveness (more than
 # 30% missing trials in at least one session)". The paper does not define a missing
 # trial; `timeout` (either stage missed) is used, and stage-1-only is reported too.
@@ -101,9 +107,9 @@ def _fmt(value) -> str:
 def list_session_files() -> list[dict]:
     """The usable session logfiles, one per subject and session.
 
-    Test runs are dropped. Where a session has two logfiles (00004863 session 1,
-    3 Jul and 18 Sep 2014, the latter after its session 3), the earlier one is kept
-    and the other is reported as a duplicate.
+    Test runs are dropped. Where a session has two logfiles, the one named in
+    PREFERRED_FILE is kept and the other is reported as a duplicate; a repeat that
+    is not listed there raises an error.
     """
     files = []
     for path in sorted(SESSION_DIR.glob("*.mat")):
@@ -117,12 +123,22 @@ def list_session_files() -> list[dict]:
             "session": int(session),
             "started": datetime.strptime(day + clock, "%y%m%d%H%M"),
         })
-    kept: dict[tuple[str, int], dict] = {}
-    for f in sorted(files, key=lambda f: f["started"]):
-        f["status"] = ("test_run" if f["subject_id"] in TEST_SUBJECTS else
-                       "duplicate" if (f["subject_id"], f["session"]) in kept else "used")
-        if f["status"] == "used":
-            kept[(f["subject_id"], f["session"])] = f
+    kept: set[tuple[str, int]] = set()
+    for f in files:
+        key = (f["subject_id"], f["session"])
+        preferred = PREFERRED_FILE.get(key)
+        if f["subject_id"] in TEST_SUBJECTS:
+            f["status"] = "test_run"
+        elif preferred and f["started"] != datetime.strptime(preferred, "%y%m%d_%H%M"):
+            f["status"] = "duplicate"
+        elif key in kept:
+            raise ValueError(f"two logfiles for {key}; name one in PREFERRED_FILE")
+        else:
+            f["status"] = "used"
+            kept.add(key)
+    missing = set(PREFERRED_FILE) - kept
+    if missing:
+        raise ValueError(f"preferred logfile not found for {sorted(missing)}")
     return sorted(files, key=lambda f: (f["subject_id"], f["session"], f["started"]))
 
 

@@ -96,8 +96,10 @@ writes three files to `data/processed/`:
 
 `s2_state` is recoded from the logfile's 2/3 to 1/2, RTs are converted to ms, and
 `timeout` is 1 if either stage was missed. Two logfiles are not used: the
-`00009999` test run, and the later of `00004863`'s two session-1 files (18 Sep 2014,
-after its session 3). `condition` is empty, because the logfiles are blinded.
+`00009999` test run, and the earlier of `00004863`'s two session-1 files (3 Jul 2014).
+The one used, 18 Sep 2014, was recorded after that subject's session 3, but it is the
+file the lab's final fit contains (see "The lab's own pipeline"), so the published
+values rest on it. `PREFERRED_FILE` in `extract_gilger.py` sets this. `condition` is empty, because the logfiles are blinded.
 
 ## Exclusions for the behavioural analysis
 
@@ -176,8 +178,8 @@ rows, in the same columns as `gilger_trials.csv`. `validate.py` checks both.
 `PStay_RewComm / RewRare / UnrewComm / UnrewRare` per subject. Recomputing them from
 the trial table matches closely but not exactly. The closest convention is: the
 previous *fully answered* trial, skipping timeouts, computed per session and
-averaged over the three sessions. It reproduces 25 of 98 subjects to machine
-precision, and every subject within 0.055. So the trials are the same; the lab's
+averaged over the three sessions. It reproduces 26 of 98 subjects to machine
+precision, and every subject within 0.039. So the trials are the same; the lab's
 exact stay-probability definition is not recovered.
 
 The two coding questions that differ across the existing datasets are answered by
@@ -257,7 +259,15 @@ estimator. `src/fit_gilger_lab.py` follows them from the trial table to the `.sa
   reproduces 259 of 294 sessions within 0.05 (unbounded scale). Most of the rest are
   local optima. A converged emfit shrinks the values far more than the lab's do.
 
-  The lab's driver confirms this. It is on the sister study's share,
+  The lab's saved final fit is on the share:
+  `P:\030\Ancillary_data\Level_2_converted_data\2-Step\FittingResults\Max090916\fitMAP_030_7Daw.mat`
+  (8 Sep 2016). Its `E` equals the per-session values above to 5e-10, and the trials
+  stored in it (`DD`) are identical to ours in all 294 sessions. At `E`, the ported
+  likelihood and posterior equal the lab's `stats.LL` and `stats.PL` to rounding error.
+  An earlier version of the scripts for this study (`fitMAP030`, Jan 2016) is in
+  `P:\030\Analysis\2-step gender\Two-step-paradigm\TwoStep_Scripts_Shakoor_Quentin.zip`.
+
+  The lab's driver confirms the settings. It is on the sister study's share,
   `P:\029\Ancillary_data\Level_2_converted_data\2Step_fMRI\Computational\fitMAP_2step\`
   (same lab, same output names as 030's `FittingResults\Max*\fitMAP_030_7Daw.mat`).
   `fitMAP.m` calls `emfit(llfunc, DD, Np, [], [], [], noGrad, 2)`, Huys' `emfit.m`
@@ -287,9 +297,10 @@ estimator. `src/fit_gilger_lab.py` follows them from the trial table to the `.sa
   keeps both, as `Omega` and `Omega_logistic`.
 * **Stay probabilities**: drop stage-1 timeouts, pair consecutive remaining trials,
   and count a pair when the earlier trial was answered at both stages. Then average
-  the sessions. This matches 278 of 294 lab sessions exactly and 87 of 98 subjects
-  exactly (96 within 0.01). The two worst subjects are 4863 and 14437.
+  the sessions. This matches 284 of 294 lab sessions exactly (sessions matched within
+  subject, since the lab's file is ordered by condition) and 88 of 98 subjects exactly
+  (97 within 0.01). The worst subject is 14437 (0.016).
 
-Against the `.sav`, refitted from trials (default settings): 74 of 98 subjects
+Against the `.sav`, refitted from trials (default settings): 61 of 98 subjects
 within 0.01 on all seven parameters. Median absolute differences are 0.004 for β1
 and below 0.001 for the other six.

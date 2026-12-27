@@ -9,9 +9,9 @@ The steps follow the lab's own material on the share (P:\\030):
    sessions. Trials that timed out at stage 1 are dropped. Each remaining trial is
    paired with the next remaining one, and a pair counts only when the earlier trial
    was answered at both stages. This rule reproduces the lab's per-session
-   `TwoStep_StaySwitchProbs_final.sav` exactly in 278 of 294 sessions. Of the other 16,
-   5 belong to the subjects with irregular session numbering (4863, 6582, 26416) and
-   11 differ by one trial pair.
+   `TwoStep_StaySwitchProbs_final.sav` exactly in 284 of 294 sessions (matched within
+   subject, since that file is ordered by condition). The other 10 differ by at most
+   0.048 in any cell.
 
 2. **Model.** The 7-parameter hybrid model in the lab's MATLAB likelihood,
    `Two_step_model_code/llm2b2alr3.m` (D. J. Schad, after Q. Huys), ported line for
